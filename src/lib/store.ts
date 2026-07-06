@@ -7,6 +7,9 @@ export type AppView =
   | 'championship'   // Championship in progress (matches/scores)
   | 'finished'       // Championship ended (results/champion)
 
+// Keys persisted to localStorage
+const PERSIST_KEYS = ['roomId', 'roomCode', 'isOrganizer', 'currentView', 'roomFormat', 'roomStatus'] as const
+
 interface AppState {
   // Auth
   userId: string | null
@@ -33,24 +36,75 @@ interface AppState {
   setDraftState: (phase: string, playerId: string | null, playerName: string | null) => void
 }
 
-export const useAppStore = create<AppState>((set) => ({
+// Load persisted state from localStorage
+function loadPersistedState(): Partial<AppState> {
+  if (typeof window === 'undefined') return {}
+  try {
+    const saved = localStorage.getItem('fc_arena_state')
+    if (!saved) return {}
+    const parsed = JSON.parse(saved)
+    return {
+      roomId: parsed.roomId || null,
+      roomCode: parsed.roomCode || null,
+      isOrganizer: parsed.isOrganizer || false,
+      currentView: parsed.currentView || 'home',
+      roomFormat: parsed.roomFormat || null,
+      roomStatus: parsed.roomStatus || null,
+    }
+  } catch {
+    return {}
+  }
+}
+
+// Save relevant state to localStorage
+function persistState(state: Partial<AppState>) {
+  if (typeof window === 'undefined') return
+  try {
+    const toSave: Record<string, any> = {}
+    for (const key of PERSIST_KEYS) {
+      toSave[key] = state[key]
+    }
+    localStorage.setItem('fc_arena_state', JSON.stringify(toSave))
+  } catch {
+    // localStorage might be unavailable
+  }
+}
+
+// Clear persisted state
+function clearPersistedState() {
+  if (typeof window === 'undefined') return
+  try {
+    localStorage.removeItem('fc_arena_state')
+  } catch {}
+}
+
+const persisted = loadPersistedState()
+
+export const useAppStore = create<AppState>((set, get) => ({
   userId: null,
   accessToken: null,
   setAuth: (userId, accessToken) => set({ userId, accessToken }),
 
-  roomId: null,
-  roomCode: null,
-  isOrganizer: false,
-  currentView: 'home',
-  roomFormat: null,
-  roomStatus: null,
+  roomId: persisted.roomId || null,
+  roomCode: persisted.roomCode || null,
+  isOrganizer: persisted.isOrganizer || false,
+  currentView: persisted.currentView || 'home',
+  roomFormat: persisted.roomFormat || null,
+  roomStatus: persisted.roomStatus || null,
 
-  setRoom: (roomId, code, isOrganizer, format, status) =>
-    set({ roomId, roomCode: code, isOrganizer, roomFormat: format, roomStatus: status }),
+  setRoom: (roomId, code, isOrganizer, format, status) => {
+    const newState = { roomId, roomCode: code, isOrganizer, roomFormat: format, roomStatus: status }
+    set(newState)
+    persistState({ ...get(), ...newState })
+  },
 
-  setView: (currentView) => set({ currentView }),
+  setView: (currentView) => {
+    set({ currentView })
+    persistState({ ...get(), currentView })
+  },
 
-  reset: () =>
+  reset: () => {
+    clearPersistedState()
     set({
       roomId: null,
       roomCode: null,
@@ -61,7 +115,8 @@ export const useAppStore = create<AppState>((set) => ({
       draftPhase: null,
       currentPlayerId: null,
       currentPlayerName: null,
-    }),
+    })
+  },
 
   draftPhase: null,
   currentPlayerId: null,

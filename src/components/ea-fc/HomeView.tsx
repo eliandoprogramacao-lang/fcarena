@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
-import { signInAnonymously, createRoom, getRoomByCode, joinRoom } from '@/lib/api'
+import { signInAnonymously, createRoom, getRoomByCode, joinRoom, getSession } from '@/lib/api'
 import { useAppStore } from '@/lib/store'
 
 export function HomeView() {
@@ -14,15 +14,36 @@ export function HomeView() {
   const [joinRoomData, setJoinRoomData] = useState<any>(null)
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null)
 
-  const { setAuth, setRoom, setView } = useAppStore()
+  const { setAuth, setRoom, setView, userId } = useAppStore()
+
+  // Ensure we have an authenticated session before any action.
+  // If we already have a userId in the store, reuse it.
+  // Otherwise, try to restore from Supabase's persisted session.
+  // Only call signInAnonymously() as a last resort (new user).
+  const ensureAuth = async () => {
+    // Already have a user ID in store
+    if (userId) return
+
+    // Try to restore existing Supabase session (survives page refresh)
+    try {
+      const session = await getSession()
+      if (session?.user) {
+        setAuth(session.user.id, session.access_token)
+        return
+      }
+    } catch {}
+
+    // No existing session — create a new anonymous one
+    const auth = await signInAnonymously()
+    if (!auth.user) throw new Error('Auth failed')
+    setAuth(auth.user.id, auth.access_token!)
+  }
 
   const handleCreate = async () => {
     setLoading(true)
     setError(null)
     try {
-      const auth = await signInAnonymously()
-      if (!auth.user) throw new Error('Auth failed')
-      setAuth(auth.user.id, auth.access_token!)
+      await ensureAuth()
 
       const result = await createRoom(organizerPlays, organizerName || undefined)
       if (!result.ok) throw new Error(result.error)
@@ -40,9 +61,7 @@ export function HomeView() {
     setLoading(true)
     setError(null)
     try {
-      const auth = await signInAnonymously()
-      if (!auth.user) throw new Error('Auth failed')
-      setAuth(auth.user.id, auth.access_token!)
+      await ensureAuth()
 
       const result = await getRoomByCode(joinCode.toUpperCase())
       if (!result.ok) throw new Error(result.error)

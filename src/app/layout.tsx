@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   title: "FC Arena — Campeonatos EA FC",
   description: "Crie e gerencie campeonatos de EA FC entre amigos com draft de times e formatos competitivos.",
   icons: {
-    icon: "https://z-cdn.chatglm.cn/z-ai/static/logo.svg",
+    icon: "/logo.svg",
   },
 };
 
